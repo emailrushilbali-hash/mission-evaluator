@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Under25 Mission Evaluations Pro</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .tag-container {
+            display: flex; flex-wrap: wrap; gap: 8px; padding: 10px;
+            border: 2px solid #f1f5f9; border-radius: 12px; background: white; min-height: 52px;
+        }
+        .tag-container:focus-within { border-color: #6366f1; }
+        .tag {
+            display: flex; align-items: center; padding: 4px 12px; border-radius: 8px; 
+            font-size: 13px; font-weight: 600;
+        }
+        .tag-exists { background: #e0e7ff; color: #4338ca; border: 1px solid #c7d2fe; }
+        .tag-missing { background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; text-decoration: line-through; }
+        .tag button { margin-left: 8px; font-size: 18px; line-height: 1; cursor: pointer; font-weight: bold; }
+        .tag-input { border: none; outline: none; flex-grow: 1; padding: 4px; font-size: 14px; min-width: 120px; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen flex items-center justify-center p-4 font-sans text-slate-900">
+
+    <div class="max-w-2xl w-full bg-white rounded-3xl shadow-2xl p-8 border border-slate-100">
+        <header class="mb-8 border-b pb-6 text-center">
+            <h1 class="text-3xl font-black tracking-tight text-slate-800 uppercase">Under25 Evaluations</h1>
+            <p class="text-slate-500 mt-1 font-medium italic">v4.2 • Fixed Tag Deletion</p>
+        </header>
+
+        <div class="space-y-6">
+            <div class="bg-indigo-50/50 p-5 rounded-2xl border-2 border-dashed border-indigo-200 text-center">
+                <label class="block text-[10px] font-bold uppercase tracking-widest text-indigo-400 mb-3">Step 1: Upload CSV</label>
+                <input type="file" id="csvFile" accept=".csv" class="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-6 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 cursor-pointer" />
+            </div>
+
+            <div id="mainWorkflow" class="hidden space-y-6">
+                
+                <div class="bg-slate-50 p-5 rounded-2xl border border-slate-100">
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-400">Mandatory Approvals (Priority)</label>
+                        <span class="text-[10px] bg-slate-200 text-slate-600 px-2 py-0.5 rounded font-bold uppercase">Optional</span>
+                    </div>
+                    <div class="tag-container" id="priorityTagContainer">
+                        <input type="text" id="priorityInput" class="tag-input" placeholder="Username + comma...">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2 text-center">Choose Mission Type</label>
+                    <div class="grid grid-cols-3 gap-3">
+                        <button onclick="setMode('regular')" id="btn-regular" class="p-3 border-2 rounded-2xl text-center border-slate-100 bg-white font-bold text-xs uppercase transition-all">Regular</button>
+                        <button onclick="setMode('text')" id="btn-text" class="p-3 border-2 rounded-2xl text-center border-slate-100 bg-white font-bold text-xs uppercase transition-all">Text-Based</button>
+                        <button onclick="setMode('oneAnswer')" id="btn-oneAnswer" class="p-3 border-2 rounded-2xl text-center border-slate-100 bg-white font-bold text-xs uppercase transition-all">One Answer</button>
+                    </div>
+                </div>
+
+                <div id="dynamicConfig" class="hidden space-y-4 bg-indigo-50/30 p-5 rounded-2xl border border-indigo-100">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-widest text-indigo-400 mb-2">Answer Column</label>
+                        <select id="headerDropdown" class="w-full border border-indigo-100 rounded-xl px-4 py-2 bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                    </div>
+                    <div id="keywordArea" class="hidden">
+                        <label class="block text-[10px] font-bold uppercase tracking-widest text-indigo-400 mb-2">Correct Keywords</label>
+                        <div class="tag-container" id="keywordTagContainer">
+                            <input type="text" id="keywordInput" class="tag-input" placeholder="Keyword + comma...">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-white p-4 border border-slate-100 rounded-2xl">
+                        <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Approvals Needed</label>
+                        <input type="number" id="numApprovals" value="50" class="w-full text-xl font-black outline-none">
+                    </div>
+                    <div class="bg-white p-4 border border-slate-100 rounded-2xl">
+                        <label class="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">% Old Earners</label>
+                        <input type="number" id="oldPct" value="40" class="w-full text-xl font-black outline-none">
+                    </div>
+                </div>
+
+                <button id="runBtn" class="w-full bg-slate-900 hover:bg-black text-white font-bold py-5 rounded-2xl transition-all shadow-xl uppercase tracking-widest text-sm">Execute Evaluation</button>
+            </div>
+
+            <div id="resultBox" class="hidden p-6 bg-slate-900 text-white rounded-2xl text-center">
+                <div id="statsContent" class="grid grid-cols-2 gap-4 text-xs font-mono uppercase tracking-widest"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentMode = null;
+        let csvHeaders = [];
+        let csvUsernames = new Set();
+        let priorityUsers = [];
+        let correctKeywords = [];
+
+        // Corrected Tag System
+        function initTagSystem(inputId, containerId, list, isUsernameCheck) {
+            const input = document.getElementById(inputId);
+            const container = document.getElementById(containerId);
+
+            const render = () => {
+                // Remove all existing tags (but keep the input)
+                container.querySelectorAll('.tag').forEach(t => t.remove());
+                
+                list.forEach((val, idx) => {
+                    const tag = document.createElement('div');
+                    const exists = isUsernameCheck ? csvUsernames.has(val) : true;
+                    tag.className = `tag ${exists ? 'tag-exists' : 'tag-missing'}`;
+                    tag.innerHTML = `${val}${!exists && isUsernameCheck ? ' (X)' : ''}`;
+                    
+                    const btn = document.createElement('button');
+                    btn.innerHTML = '&times;';
+                    btn.onclick = () => {
+                        list.splice(idx, 1);
+                        render();
+                    };
+                    
+                    tag.appendChild(btn);
+                    container.insertBefore(tag, input);
+                });
+            };
+
+            input.addEventListener('keydown', (e) => {
+                if (e.key === ',' || e.key === 'Enter') {
+                    e.preventDefault();
+                    const val = input.value.trim();
+                    if (val && !list.includes(val)) {
+                        list.push(val);
+                        input.value = '';
+                        render();
+                    }
+                }
+            });
+            
+            // Expose render so file upload can refresh usernames
+            return render;
+        }
+
+        const renderPriority = initTagSystem('priorityInput', 'priorityTagContainer', priorityUsers, true);
+        const renderKeywords = initTagSystem('keywordInput', 'keywordTagContainer', correctKeywords, false);
+
+        document.getElementById('csvFile').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            Papa.parse(file, {
+                header: true, skipEmptyLines: true,
+                complete: (results) => {
+                    csvHeaders = results.meta.fields;
+                    csvUsernames = new Set(results.data.map(r => r.Username).filter(Boolean));
+                    
+                    const dd = document.getElementById('headerDropdown');
+                    dd.innerHTML = '<option value="">-- Choose Answer Column --</option>';
+                    csvHeaders.forEach(h => dd.innerHTML += `<option value="${h}">${h}</option>`);
+                    
+                    document.getElementById('mainWorkflow').classList.remove('hidden');
+                    renderPriority(); // Refresh tags to check if new usernames exist
+                }
+            });
+        });
+
+        function setMode(mode) {
+            currentMode = mode;
+            ['regular', 'text', 'oneAnswer'].forEach(m => {
+                const btn = document.getElementById('btn-' + m);
+                btn.className = "p-3 border-2 rounded-2xl text-center font-bold text-xs uppercase transition-all " + 
+                    (m === mode ? "border-indigo-600 bg-indigo-50 ring-2 ring-indigo-100" : "border-slate-100 bg-white shadow-sm");
+            });
+            
+            document.getElementById('dynamicConfig').classList.toggle('hidden', mode === 'regular');
+            document.getElementById('keywordArea').classList.toggle('hidden', mode !== 'oneAnswer');
+        }
+
+        function isGibberish(t) {
+            if (!t || t.length < 3) return true;
+            const spam = ['haha','lol','na','nil','none','nothing'];
+            const v = t.toLowerCase().trim();
+            return spam.includes(v) || (!/[aeiouy]/i.test(v) && v.length > 4) || /(.)\1{4,}/.test(v);
+        }
+
+        document.getElementById('runBtn').addEventListener('click', () => {
+            const fileInput = document.getElementById('csvFile');
+            const N = parseInt(document.getElementById('numApprovals').value);
+            const oldPct = parseFloat(document.getElementById('oldPct').value);
+            const col = document.getElementById('headerDropdown').value;
+
+            if (!currentMode) return alert("Select Mission Type");
+            if (currentMode !== 'regular' && !col) return alert("Select Column");
+
+            Papa.parse(fileInput.files[0], {
+                header: true, skipEmptyLines: true,
+                complete: (results) => {
+                    let data = results.data;
+                    const now = new Date();
+                    const counts = {};
+                    if (currentMode === 'text') {
+                        data.forEach(r => { const v = (r[col]||"").trim().toLowerCase(); if(v) counts[v] = (counts[v]||0)+1; });
+                    }
+
+                    let approvedIndices = [];
+                    let oldPool = [], recentPool = [], rejectedCount = 0;
+
+                    // 1. Priority (Existing usernames only)
+                    data.forEach((row, idx) => {
+                        if (row["Submission Status"]?.toLowerCase() === "pending" && priorityUsers.includes(row["Username"])) {
+                            approvedIndices.push(idx);
+                        }
+                    });
+
+                    // 2. Candidate Filtering
+                    data.forEach((row, idx) => {
+                        if (row["Submission Status"]?.toLowerCase() !== "pending" || approvedIndices.includes(idx)) return;
+                        let valid = true;
+                        const userAns = (row[col] || "").toLowerCase();
+                        if (currentMode === 'text') {
+                            if (counts[userAns.trim()] > 1 || /["*—]/.test(row[col]) || isGibberish(userAns)) valid = false;
+                        } else if (currentMode === 'oneAnswer') {
+                            if (!correctKeywords.some(k => userAns.includes(k.toLowerCase()))) valid = false;
+                        }
+
+                        if (valid) {
+                            const p = row["Last Payout"];
+                            const isOld = !p || p.trim() === "" || ((now - new Date(p)) / 86400000 > 7);
+                            if (isOld) oldPool.push(idx); else recentPool.push(idx);
+                        } else { rejectedCount++; }
+                    });
+
+                    const shuffle = (a) => a.sort(() => Math.random() - 0.5);
+                    shuffle(oldPool); shuffle(recentPool);
+
+                    const remainingSlots = Math.max(0, N - approvedIndices.length);
+                    let targetOld = Math.round(remainingSlots * (oldPct / 100));
+                    let poolSelection = [...oldPool.splice(0, targetOld), ...recentPool.splice(0, remainingSlots - targetOld)];
+                    if (poolSelection.length < remainingSlots) poolSelection.push(...[...oldPool, ...recentPool].splice(0, remainingSlots - poolSelection.length));
+                    approvedIndices.push(...poolSelection);
+
+                    data.forEach((row, idx) => {
+                        if (row["Submission Status"]?.toLowerCase() === "pending") {
+                            row["Submission Status"] = approvedIndices.includes(idx) ? "approved" : "participated";
+                        }
+                    });
+
+                    const finalCsv = Papa.unparse({ fields: csvHeaders, data: data });
+                    const blob = new Blob([finalCsv], { type: 'text/csv' });
+                    const link = document.createElement("a");
+                    link.href = URL.createObjectURL(blob);
+                    link.download = `${fileInput.files[0].name.replace('.csv','')}_evaluated.csv`;
+                    link.click();
+
+                    document.getElementById('resultBox').classList.remove('hidden');
+                    document.getElementById('statsContent').innerHTML = `
+                        <div class="text-emerald-400 font-bold">Approved: ${approvedIndices.length}</div>
+                        <div>Priority Matches: ${approvedIndices.filter(i => priorityUsers.includes(data[i].Username)).length}</div>
+                        <div class="text-red-400">Quality Filtered: ${rejectedCount}</div>
+                        <div>Total Rows: ${data.length}</div>
+                    `;
+                }
+            });
+        });
+    </script>
+</body>
+</html>
